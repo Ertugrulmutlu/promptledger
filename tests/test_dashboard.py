@@ -118,7 +118,10 @@ def test_dashboard_command_wiring(monkeypatch):
 
 
 def _request_json(base_url: str, path: str, method: str = "GET"):
-    request = Request(f"{base_url}{path}", method=method)
+    headers = {}
+    if method != "GET":
+        headers["X-PromptLedger-Token"] = _request_json(base_url, "/api/session")["token"]
+    request = Request(f"{base_url}{path}", method=method, headers=headers)
     with urlopen(request, timeout=5) as response:
         return json.loads(response.read().decode("utf-8"))
 

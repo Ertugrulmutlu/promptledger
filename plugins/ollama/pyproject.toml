@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "promptledger-ollama"
+version = "0.1.0"
+description = "Optional ollama provider for PromptLedger"
+requires-python = ">=3.10"
+dependencies = ["promptledger>=0.8,<0.9"]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "PromptLedger Contributors" }]
+
+[project.urls]
+Repository = "https://github.com/Ertugrulmutlu/promptledger"
+Documentation = "https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/plugin-sdk.md"
+Issues = "https://github.com/Ertugrulmutlu/promptledger/issues"
+
+[project.entry-points."promptledger.plugins"]
+ollama = "ledger_ollama:OllamaPlugin"
+[tool.setuptools.packages.find]
+where = ["src"]

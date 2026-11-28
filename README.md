@@ -1,212 +1,105 @@
-
-![](https://github.com/Ertugrulmutlu/promptledger/blob/main/assests/PromptLedger.png)
 <p align="center">
-  <img alt="CI" src="https://github.com/Ertugrulmutlu/promptledger/actions/workflows/ci.yml/badge.svg">
-  <img alt="PyPI" src="https://img.shields.io/pypi/v/promptledger?cacheSeconds=300">
-  <img alt="Python Versions" src="https://img.shields.io/pypi/pyversions/promptledger">
-  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg">
+  <img src="https://raw.githubusercontent.com/Ertugrulmutlu/promptledger/main/assests/PromptLedger.png" alt="PromptLedger" width="420">
 </p>
 
-# PromptLedger
+<h1 align="center">PromptLedger</h1>
+<p align="center"><strong>Version prompts. Evaluate changes. Control releases.</strong></p>
+<p align="center">Local-first prompt lifecycle management for developers and AI researchers.</p>
+<p align="center">
+  <a href="https://github.com/Ertugrulmutlu/promptledger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Ertugrulmutlu/promptledger/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://pypi.org/project/promptledger/"><img alt="PyPI" src="https://img.shields.io/pypi/v/promptledger"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-blue">
+  <img alt="MIT" src="https://img.shields.io/badge/License-MIT-green">
+  <img alt="Local-first" src="https://img.shields.io/badge/architecture-local--first-555">
+</p>
+<p align="center">
+  <a href="https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/README.md">Documentation</a> ·
+  <a href="https://github.com/Ertugrulmutlu/promptledger/blob/main/CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/Ertugrulmutlu/promptledger/issues">Issues</a>
+</p>
 
-PromptLedger is a **local-first prompt version control system** for developers. It treats prompts like code: every change is versioned, diffable, labeled, and marked, all stored locally in a single SQLite database.
+PromptLedger treats prompts as versioned engineering artifacts rather than disposable text. Keep immutable prompt history, review changes, record evaluations, and make evidence-based release decisions in a local SQLite workspace. Use the CLI, Python API or built-in browser dashboard; extend the workflow with optional typed plugins when needed.
 
-It ships with a small CLI, a Python API, and a **local review dashboard**. There are no remote backend services, no SaaS, and no telemetry. The dashboard itself uses a small local HTTP server.
+Core has **zero mandatory third-party runtime dependencies** and requires no hosted backend, account or telemetry. Optional plugins may contact selected services explicitly. PromptLedger is not an LLM or agent framework, hosted prompt platform, or multi-user service.
 
----
+## What you can do
 
-## What it is
+| Capability | Description |
+|---|---|
+| Version control | Append-only history, content hashes, diff modes, metadata, search and deterministic exports |
+| Review | Rule-based summaries and Markdown review artifacts without model calls |
+| Release management | Moving labels, label audit history, stable/milestone markers, evaluation gates and guarded dashboard promotion |
+| Evaluation | Record external benchmark metrics, compare compatible runs, or invoke optional model checks |
+| Developer workspace | Local prompt editor, timeline, side-by-side comparisons, evaluation history, release and integration management |
+| Extensibility | Typed SDK v1, entry-point discovery, provider scaffolding and structural conformance checks |
 
-* A local prompt change ledger stored in SQLite
-* Git-style prompt history with multiple diff modes via `difflib`
-* A prompt review workflow with heuristic semantic summaries and markdown export
-* Metadata support for `reason`, `author`, `tags`, `env`, `collection`, `role`, and `metrics`
-* Label support for release-style pointers plus an append-only label history audit trail
-* Marker support for version-attached annotations such as `stable` and `milestone`
-* Deterministic exports for history and review artifacts
-* Evaluation runs, metric comparisons, and policy-based regression gates for externally produced benchmark results
-* CLI and Python API for add / get / list / diff / review / evaluate / gate / export workflows
-* A local workspace dashboard with read-only prompt content, evaluation history, draggable prompt cards, search, filters, marker controls, version timeline, and a sequence-aware prompt diff
-* Newline normalization to avoid CRLF/LF noise
+## How it works
 
-## What it is NOT
+```text
+Save prompt -> Review diff -> Record / run evaluation -> Compare -> Gate
+    |                                                           |
+    +-------------- local SQLite history <--- release label ----+
 
-* An LLM framework
-* An agent framework
-* A SaaS or hosted service
-* A prompt playground or editor
+CLI / Python API / local dashboard
+                  |
+             Core + SDK v1
+                  |
+    Optional, explicitly invoked providers
+```
 
----
-
-## Why it exists
-
-Prompt iteration is real production work, but most teams still track prompts in notebooks, scratch files, or chat logs.
-
-PromptLedger provides **inspectable history, diffs, and release semantics** without standing up infrastructure or changing how you work.
-
-CI is configured for Windows, macOS, and Linux with Python 3.10–3.12.
-
----
+Manual label changes are unguarded. The dashboard's guarded promotion rechecks policy against concrete versions and matching nonempty dataset identities. No global release policy is silently enforced.
 
 ## Installation
 
-```bash
-pip install promptledger
+```sh
+python -m pip install promptledger
+promptledger --version
 ```
 
-The core install includes the CLI, Python API, and local dashboard.
+These installation instructions target the published release. To try the 0.8.0 source checkout before its PyPI publication:
 
-Legacy Streamlit support remains available as an optional extra:
-
-```bash
-pip install "promptledger[ui]"
+```sh
+git clone https://github.com/Ertugrulmutlu/promptledger.git
+cd promptledger
+python -m pip install -e .
 ```
+
+Python 3.10 or later is required; the CI configuration is intended for Python 3.10–3.12 on Windows, macOS and Linux. The CLI, Python API and local dashboard are included in Core.
 
 ## Quickstart
 
-The following Bash workflow starts with an empty database and creates exactly two versions of one prompt before assigning labels and recording compatible evaluation runs:
+In a fresh workspace, save two versions, assign release labels and review their differences. These commands work in Bash and PowerShell:
 
-```bash
+```sh
 promptledger init
-
-promptledger add --id onboarding \
-  --text "Write a concise, friendly onboarding email." \
-  --reason "Initial version"
-
-promptledger add --id onboarding \
-  --text "Write a concise, friendly onboarding email with three next steps." \
-  --reason "Add actionable next steps"
-
+promptledger add --id onboarding --text "Write a concise onboarding email." --reason "Initial version"
+promptledger add --id onboarding --text "Write a concise onboarding email with three next steps." --reason "Add actionable steps"
 promptledger label set --id onboarding --version 1 --name prod
 promptledger label set --id onboarding --version 2 --name staging
-
-promptledger eval record \
-  --id onboarding --ref prod --suite support-v1 --model test-model \
-  --metrics '{"accuracy":0.84,"latency_ms":380}'
-
-promptledger eval record \
-  --id onboarding --ref staging --suite support-v1 --model test-model \
-  --metrics '{"accuracy":0.87,"latency_ms":410}'
-
-promptledger eval compare \
-  --id onboarding --from prod --to staging \
-  --suite support-v1 --model test-model
-
-promptledger dashboard
-```
-
-Inline JSON above is intended for Bash-like shells. PowerShell users should use the file-based evaluation workflow shown below. After creating a gate policy, the optional gate step is:
-
-```bash
-promptledger eval gate \
-  --id onboarding --from prod --to staging \
-  --policy promptledger-gate.json
-```
-
-## Command reference
-
-These examples are independent reference commands, not additional steps in the Quickstart:
-
-```bash
-promptledger list --id onboarding
-promptledger show --id onboarding --version 2
-promptledger status --id onboarding
-
-promptledger diff --id onboarding --from prod --to staging
-promptledger diff --id onboarding --from 1 --to 2 --mode context
-promptledger diff --id onboarding --from 1 --to 2 --mode ndiff
-promptledger diff --id onboarding --from 1 --to 2 --mode metadata
-promptledger diff --id onboarding --from 1 --to 2 --mode summary
 promptledger review --id onboarding --from prod --to staging
-
-promptledger search --contains "friendly" --id onboarding
-promptledger search --collection support-bot --role system
-
-promptledger marker set --id onboarding --version 2 --name stable
-promptledger marker list --id onboarding
-promptledger stable --id onboarding
-promptledger milestone --id onboarding --version 1
-
-promptledger export --format jsonl --out prompt_history.jsonl
-promptledger export --format csv --out prompt_history.csv
-promptledger export review --id onboarding --from prod --to staging --format md --out review.md
 ```
 
-`promptledger add --quick` reuses `author`, `tags`, `env`, `collection`, and `role` from the latest version of the same prompt unless explicitly overridden. It does not inherit `reason` or legacy prompt-version `metrics`. Unchanged content remains a no-op. `promptledger search` returns exit code `0` and prints `0 results` when nothing matches.
+Create `baseline.json` and `candidate.json` with the following **illustrative, simulated** evaluation results (replace the dataset identifier and metrics with actual benchmark evidence in production):
 
-## Dashboard
+**baseline.json**
 
-The dashboard is a local prompt workspace for reviewing PromptLedger history and evaluation results. It starts a small local web server and serves static HTML/CSS/JavaScript against the existing SQLite database.
-
-```bash
-promptledger dashboard
-promptledger dashboard --port 8765
+```json
+{"suite":"support-v1","model":"test-model","dataset_hash":"demo-support-v1","metrics":{"accuracy":0.84,"latency_ms":380}}
 ```
 
-The first screen shows prompt cards in a draggable workspace board. Click a card to open prompt text, metadata, version history, evaluation runs, labels, markers, and side-by-side prompt and metric comparisons. Card layout is saved only in browser `localStorage`.
+**candidate.json**
 
-Prompt content is read-only in the dashboard; no prompt content editing occurs there. Evaluation information can be viewed, and local marker metadata (`stable` and `milestone`) can be updated through the same marker system used by the CLI. The dashboard adds no auth, telemetry, remote backend, cloud service, hosted behavior, or provider calls and remains local-first.
-
-## Evaluation runs and regression gates
-
-PromptLedger stores results produced by external benchmark tools; it never runs prompts or calls a model provider. Every evaluation run is attached to a concrete prompt version even when it is recorded through a label. Repeated runs of the same suite are retained.
-
-### Bash: inline JSON
-
-```bash
-promptledger eval record \
-  --id onboarding \
-  --ref prod \
-  --suite support-v1 \
-  --model test-model \
-  --metrics '{"accuracy":0.84,"latency_ms":380}'
+```json
+{"suite":"support-v1","model":"test-model","dataset_hash":"demo-support-v1","metrics":{"accuracy":0.87,"latency_ms":410}}
 ```
 
-### PowerShell: JSON file
-
-For PowerShell, `--file` is recommended because native executable argument parsing may alter quotes in inline JSON.
-
-```powershell
-$evaluation = [ordered]@{
-  suite = "support-v1"
-  model = "test-model"
-  metrics = [ordered]@{
-    accuracy = 0.84
-    latency_ms = 380
-  }
-  metadata = [ordered]@{
-    seed = 42
-    sample_count = 100
-  }
-} | ConvertTo-Json -Depth 5
-
-[System.IO.File]::WriteAllText(
-  (Join-Path $PWD "evaluation-result.json"),
-  $evaluation,
-  [System.Text.UTF8Encoding]::new($false)
-)
-
-promptledger eval record `
-  --id onboarding `
-  --ref prod `
-  --file .\evaluation-result.json
-```
-
-### Evaluation commands
-
-```bash
-promptledger eval record --id onboarding --ref staging --file evaluation-result.json
-promptledger eval list --id onboarding --ref staging --suite support-v1 --model test-model
-promptledger eval show --run 12
+```sh
+promptledger eval record --id onboarding --ref prod --file baseline.json
+promptledger eval record --id onboarding --ref staging --file candidate.json
 promptledger eval compare --id onboarding --from prod --to staging --suite support-v1 --model test-model
-promptledger eval export --id onboarding --format jsonl --out evaluations.jsonl
 ```
 
-The file payload may contain `suite`, `model`, `dataset_hash`, `metrics`, and `metadata`. `--metrics` and `--file` are mutually exclusive; when `--file` is used, explicit `--suite`, `--model`, or `--dataset-hash` values override the corresponding file fields, while `--metadata` is rejected to avoid an ambiguous merge.
-
-Evaluation lists and exports are ordered newest first by creation timestamp, using run ID as a stable tiebreaker. Comparison selects the newest baseline run matching the requested suite/model, then selects the newest candidate run with that exact suite and model. If no filters are supplied, the newest baseline determines the compatibility pair. Incompatible runs are never combined. Percentage delta is unavailable when the baseline is zero.
-
-A gate policy is a JSON object:
+Save a policy as `gate.json`:
 
 ```json
 {
@@ -219,15 +112,50 @@ A gate policy is a JSON object:
 }
 ```
 
-```bash
-promptledger eval gate --id onboarding --from prod --to staging --policy promptledger-gate.json
+```sh
+promptledger eval gate --id onboarding --from prod --to staging --policy gate.json
+promptledger dashboard
 ```
 
-Gate exit code `0` means pass, `3` means a valid gate detected a regression, and `2` means invalid input, a malformed policy, or missing compatible evaluation data. Missing policy metrics fail the gate. A percentage threshold cannot permit a positive regression from a zero baseline; use an absolute threshold for that case.
+Gate exit codes: `0` pass, `3` regression, `2` invalid input or missing compatible data, `1` unexpected operational failure. Recorded dataset identities are not independent proof of provenance. See the [user guide](https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/user-guide.md) for detailed gate semantics and shell-specific examples.
 
-Policy directions are `higher` and `lower`. Each metric rule must contain `max_regression`, `max_regression_percent`, or both; thresholds must be finite and non-negative. If both are present, the metric must satisfy both limits. Unexpected operational failures use exit code `1`.
+## Local developer workspace
 
-Python exposes the same workflow through `record_evaluation`, `list_evaluations`, `get_evaluation`, `compare_evaluations`, `evaluate_gate`, and `export_evaluations`.
+```sh
+promptledger dashboard
+```
+
+- **Prompts:** create and edit versions, search, inspect timeline, markers and diffs.
+- **Evaluation Center:** compare saved runs, discover models and explicitly run supported local/cloud substring checks.
+- **Release Manager:** preview regression policies and guard release-label promotion.
+- **Integrations:** inspect and configure installed providers, validate and run confirmed health checks.
+- **Developer Center:** generate commands to scaffold and validate a standalone plugin.
+
+The dashboard is served on loopback by a small local HTTP server. Layout preferences are browser-local; prompt history and evaluation results stay in SQLite. [Explore the dashboard guide](https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/dashboard.md).
+
+## Optional integrations
+
+Install only the providers you need. Each targets Core 0.8.x and is separately distributed at version 0.1.0.
+
+| Provider | What it supports | Package |
+|---|---|---|
+| [Ollama](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/ollama/README.md) | Modelfile I/O, local model discovery, substring checks | `promptledger-ollama` |
+| [Promptfoo](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/promptfoo/README.md) | Offline evaluation report import | `promptledger-promptfoo` |
+| [MLflow](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/mlflow/README.md) | Text prompt registry import and publication | `promptledger-mlflow` |
+| [Hugging Face](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/huggingface/README.md) | Versioned artifact publication to an existing private dataset | `promptledger-huggingface` |
+| [OpenAI-compatible](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/openai-compatible/README.md) | Text Chat Completions checks and model discovery | `promptledger-openai-compatible` |
+
+Example after package publication:
+
+```sh
+python -m pip install promptledger-ollama
+promptledger plugins list
+promptledger plugins conformance ollama --confirm
+```
+
+A running Ollama server and a downloaded model are needed for live Ollama evaluation. For source installations use `python -m pip install -e ./plugins/ollama` instead (install Core first). OpenAI-compatible presets include OpenAI, OpenRouter, DeepSeek, Groq, LM Studio and vLLM; custom endpoints are CLI-only. Compatibility with every model or remote deployment is not guaranteed. Remote calls require explicit consent and may incur costs. Substring checks are smoke tests, not semantic benchmarks.
+
+[Integration guide](https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/integrations.md) · [Plugin SDK](https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/plugin-sdk.md)
 
 ## Python API
 
@@ -236,267 +164,72 @@ from promptledger import PromptLedger
 
 ledger = PromptLedger()
 ledger.init()
-
-ledger.add("summary", "Summarize the document in 3 bullets.")
-ledger.add("summary", "Summarize the document in 5 concise bullets.")
-
+ledger.add("summary", "Summarize in three bullets.")
+ledger.add("summary", "Summarize in five concise bullets.")
 ledger.record_evaluation(
-    prompt_id="summary",
-    ref=1,
-    suite="support-v1",
-    model="test-model",
-    metrics={"accuracy": 0.84, "latency_ms": 380},
+    prompt_id="summary", ref=1, suite="demo", model="test-model",
+    metrics={"accuracy": 0.84},
 )
 ledger.record_evaluation(
-    prompt_id="summary",
-    ref=2,
-    suite="support-v1",
-    model="test-model",
-    metrics={"accuracy": 0.87, "latency_ms": 410},
+    prompt_id="summary", ref=2, suite="demo", model="test-model",
+    metrics={"accuracy": 0.87},
 )
-
-comparison = ledger.compare_evaluations(
-    "summary", 1, 2, suite="support-v1", model="test-model"
-)
-print(comparison.metrics)
+print(ledger.compare_evaluations("summary", 1, 2, suite="demo", model="test-model").metrics)
 ```
 
-Refs may be integer versions, numeric strings, or labels. Evaluation runs always store the resolved concrete version.
+## Build your own plugin
 
-## Core concepts
-
-### Prompt metadata
-
-Each prompt version can store:
-
-* `reason`
-* `author`
-* `tags`
-* `env` (`dev`, `staging`, `prod`)
-* `collection` (free-form grouping such as `chunking-lab` or `support-bot`)
-* `role` (`system`, `user`, `template`, `modelfile`, `eval`)
-* `metrics` (legacy per-version metrics, still supported for backward compatibility)
-
-Benchmark history belongs in dedicated evaluation runs rather than prompt-version `metrics`.
-
-This turns raw text history into a lightweight audit trail.
-
-### Faster iteration with `--quick`
-
-Use `--quick` when you are iterating on an existing prompt and want to avoid retyping metadata on every version.
-
-```bash
-promptledger add --id onboarding --file ./prompts/onboarding.txt --quick
-promptledger add --id onboarding --file ./prompts/onboarding.txt --quick --env staging
-promptledger add --id onboarding --file ./prompts/onboarding.txt --quick --role eval
+```sh
+promptledger plugins scaffold my-provider --out ./my-provider
+python -m pip install -e ./my-provider
+promptledger plugins conformance my-provider --confirm
 ```
 
-Behavior:
+SDK v1 defines typed import, export, evaluation, publication and healthcheck contracts. Discovery uses Python entry-point metadata; the host owns prompt/evaluation persistence. Providers do not need to be published on PyPI. [Read the SDK guide](https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/plugin-sdk.md).
 
-* PromptLedger looks up the latest version for the same prompt id.
-* It reuses safe metadata defaults from that latest version, including `author`, `tags`, `env`, `collection`, and `role`.
-* Any explicitly provided CLI argument overrides the inherited value.
-* The command still creates a normal new prompt version through the standard `add` flow.
-* If no previous version exists, `--quick` falls back to normal `add` behavior.
-* If the content is unchanged, PromptLedger keeps the existing no-op behavior and does not create a duplicate version.
+## Storage, privacy and limitations
 
-### Lightweight prompt grouping
+- Default storage: `.promptledger/promptledger.db` at the Git root (or current directory outside Git). Override with `PROMPTLEDGER_HOME` or Python `db_path`.
+- Core does not require network access. Explicitly invoked providers may transmit prompts; even local endpoints may forward requests remotely. Review credentials, endpoint trust and retention policies.
+- Plugins are trusted Python code, not sandboxed. Secret checks are heuristic. Keep credentials out of prompts and options files.
+- The dashboard is local-only, not an authenticated multi-user server. Do not expose it through proxies or port forwarding. No automatic provider download, cloud fallback, background synchronization or batch inference.
 
-PromptLedger supports a small organizational layer on top of version metadata:
+## Development and license
 
-* `collection` is an optional free-form grouping name for related prompts
-* `role` is an optional built-in prompt role
+From the complete source checkout:
 
-Supported roles:
-
-* `system`
-* `user`
-* `template`
-* `modelfile`
-* `eval`
-
-Examples:
-
-```bash
-promptledger add --id chunk-clunker --text "..." --collection chunking-lab --role system
-promptledger list --collection chunking-lab
-promptledger list --collection chunking-lab --role eval
-promptledger search --role modelfile
-promptledger search --collection chunking-lab --role system
+```sh
+python -m pip install -e ".[test]"
+python -m pytest
 ```
 
-### Labels
+Legacy Streamlit UI: install `promptledger[ui]` and run `promptledger ui`; the dashboard is the primary interface.
 
-Labels are human-readable pointers to specific prompt versions. Use them to track active releases such as `prod`, `staging`, or `latest` without creating new prompt versions.
+Contributions and reproducible bug reports are welcome through GitHub. PromptLedger is MIT-licensed. Provider names describe interoperability, not endorsement or partnership.
 
-Every label change is recorded in an append-only label history log.
+## Third-Party Plugin Disclaimer
 
-```bash
-promptledger label set --id onboarding --version 7 --name prod
-promptledger label set --id onboarding --version 9 --name staging
-promptledger label get --id onboarding --name prod
-promptledger label list --id onboarding
-promptledger label history --id onboarding
-promptledger status --id onboarding
-```
+PromptLedger provides an extensible SDK that enables independent
+developers to create and distribute their own plugins.
 
-### Markers
+Third-party plugins are not necessarily developed, reviewed, audited,
+maintained, certified, or endorsed by the PromptLedger maintainers.
 
-Markers are semantic annotations attached to a specific version. Unlike labels, they do not move and they do not act as release pointers.
+Users are responsible for evaluating the security, reliability,
+licensing, and privacy practices of third-party plugins before
+installing or executing them.
 
-Use labels for release-style pointers such as `prod`, `staging`, and `latest`.
+Third-party plugins are not sandboxed and operate with the permissions
+of the host Python process. They may access local files, environment
+variables, credentials, and network resources.
 
-Use markers for version-attached meaning:
+Installation and use of independently developed plugins are at the
+user's own risk.
 
-* `stable` for a reliable baseline worth returning to
-* `milestone` for an important checkpoint in the prompt's evolution
+To the extent permitted by applicable law, the PromptLedger maintainers
+disclaim liability for damages, data loss, security incidents, privacy
+violations, unauthorized network activity, and financial costs arising
+from the installation or use of third-party plugins.
 
-A prompt can have multiple `stable` versions and multiple `milestone` versions across its history. A single version can have one marker, both markers, or none.
-
-```bash
-promptledger marker set --id onboarding --version 7 --name stable
-promptledger marker set --id onboarding --version 7 --name milestone
-promptledger marker show --id onboarding --version 7
-promptledger marker list --id onboarding
-promptledger marker remove --id onboarding --version 7 --name milestone
-
-promptledger stable --id onboarding
-promptledger milestone --id onboarding --version 7
-```
-
-`promptledger show` includes markers for the selected version, and `promptledger list --id <prompt_id>` surfaces marker information inline for marked versions.
-
-### Prompt reviews
-
-Prompt review is a small, local-first release and regression review workflow. It compares two explicit versions or labels, resolves them to concrete versions, and produces:
-
-* heuristic semantic summary notes
-* deterministic metadata changes
-* label context for compared refs
-* warning flags for likely review hotspots
-
-The semantic summary is rule-based only. It does not call external APIs and stays intentionally conservative when a change is noisy or ambiguous.
-
-```bash
-promptledger review --id onboarding --from prod --to staging
-promptledger diff --id onboarding --from 7 --to 9 --mode summary
-promptledger export review --id onboarding --from prod --to staging --format md --out onboarding_review.md
-```
-
-#### Concise review output example
-
-```text
-Prompt Review: onboarding
-From: prod -> v7
-To: staging -> v9
-
-Semantic summary
-- Constraints tightened.
-- Output format changed from bullets to json.
-
-Metadata changes
-- `env`: prod -> staging
-```
-
-#### Markdown export example
-
-```md
-# Prompt Review: `onboarding`
-
-## Compared refs
-
-- From: `prod` -> `v7`
-- To: `staging` -> `v9`
-```
-
-## Recommended release workflow
-
-### 1. Identify scope
-
-* `promptledger list --id <prompt_id>` to inspect recent versions
-* `promptledger label list --id <prompt_id>` to inspect active releases
-* `promptledger marker list --id <prompt_id>` to inspect stable and milestone versions
-
-### 2. Review the change
-
-* `promptledger diff --id <prompt_id> --from <old> --to <new>`
-* `promptledger diff --id <prompt_id> --from <old> --to <new> --mode summary`
-* `promptledger review --id <prompt_id> --from <old> --to <new>`
-
-Focus on intent, tone, structure, constraints, and formatting expectations.
-
-### 3. Verify metadata
-
-* `promptledger show --id <prompt_id> --version <new>`
-
-Confirm that `reason`, `author`, `tags`, `env`, `collection`, `role`, and `metrics` match the change.
-
-### 4. Validate safety
-
-* Look for accidental secrets or credentials.
-* Ensure sensitive data is not embedded in prompt text.
-
-### 5. Evaluate
-
-* `promptledger eval record --id <prompt_id> --ref <new> --file evaluation-result.json`
-* `promptledger eval compare --id <prompt_id> --from <old> --to <new> --suite <suite>`
-* Evaluation metrics are produced by external benchmark tools; PromptLedger stores and compares them.
-
-### 6. Gate
-
-* `promptledger eval gate --id <prompt_id> --from <old> --to <new> --policy promptledger-gate.json`
-* The gate decides whether configured absolute and percentage regression limits are acceptable.
-
-### 7. Promote with labels
-
-* `promptledger label set --id <prompt_id> --version <new> --name <label>`
-* Labels are moving release pointers; update `prod` or `staging` only after review and gating.
-
-### 8. Annotate important versions with markers
-
-* `promptledger stable --id <prompt_id> --version <new>` to mark a reliable baseline
-* `promptledger milestone --id <prompt_id> --version <new>` to mark a turning point
-* Markers are historical annotations, not release-routing pointers.
-
-## Storage and security
-
-### Newline normalization
-
-* Line endings are normalized to LF for hashing and diffing.
-* CRLF and LF content are treated as the same prompt content.
-* Review summaries avoid fake changes caused only by line-ending differences.
-
-### Storage location
-
-* Inside a Git repository: `<repo_root>/.promptledger/promptledger.db`
-* Outside Git: `<cwd>/.promptledger/promptledger.db`
-* Environment override: `PROMPTLEDGER_HOME=/custom/path`
-* Explicit override: `PromptLedger(db_path="/abs/path/to.db")`
-
-### Export determinism
-
-* CSV exports use a stable column order.
-* JSONL exports use sorted keys.
-* Evaluation JSONL exports use deterministic newest-first record ordering and sorted JSON keys.
-* Repeated exports of the same data are byte-identical.
-* Review markdown export is deterministic for the same input.
-
-### Security
-
-PromptLedger does not send prompt data anywhere.
-
-Do not store API keys or secrets in prompt text. Use `--no-secret-warn` to suppress the CLI warning.
-
-## Development
-
-* Python >= 3.10
-* Tests with pytest
-
-```bash
-pytest
-```
-
-## Legacy UI note
-
-* `promptledger ui` still launches the old Streamlit viewer when `promptledger[ui]` is installed.
-* The Streamlit viewer is deprecated in favor of `promptledger dashboard`.
+The availability of the PromptLedger SDK does not imply endorsement,
+certification, or a guarantee of compatibility for third-party plugins.

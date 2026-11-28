@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -13,19 +16,47 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Upgrade pip
-        run: python -m pip install --upgrade pip
-
-      - name: Install package and test deps
+      - name: Install core and tests
         run: python -m pip install -e ".[test]"
+      - name: Verify requirements
+        run: python -m pip check
+      - name: Run regression tests (mocked optional services)
+        run: python -m pytest -o addopts="" --tb=short
 
-      - name: Run tests
-        run: python -m pytest
+  distributions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build all distributions
+        run: |
+          python -m pip install build twine
+          python -m build --outdir dist .
+          for provider in ollama promptfoo mlflow huggingface openai-compatible; do
+            python -m build --outdir "$PWD/dist" "plugins/$provider"
+          done
+          python -m twine check --strict dist/*
+      - name: Validate distribution contents
+        run: python scripts/check_release_artifacts.py dist
+      - name: Clean core-only wheel smoke test
+        run: |
+          python -m venv .release-core
+          .release-core/bin/python -m pip install --no-index --find-links dist promptledger==0.8.0
+          .release-core/bin/python -m pip check
+          .release-core/bin/python scripts/smoke_release.py core
+      - name: Clean full provider install and conformance
+        run: |
+          python -m venv .release-plugins
+          .release-plugins/bin/python -m pip install dist/*.whl
+          .release-plugins/bin/python -m pip check
+          .release-plugins/bin/python scripts/smoke_release.py providers
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/*

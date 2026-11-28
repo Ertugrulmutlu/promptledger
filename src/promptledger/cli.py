@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import __version__
 from .core import (
     BUILTIN_MARKERS,
     BUILTIN_ROLES,
@@ -182,6 +183,7 @@ def _print_enzo_easter_egg() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="promptledger", description="Local prompt version control.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("init", help="Initialize a PromptLedger database.")
@@ -348,8 +350,22 @@ def main(argv: list[str] | None = None) -> int:
 
     subparsers.add_parser("ui", help="Launch the legacy Streamlit UI.")
 
+    from .integrations.cli import configure, execute
+    configure(subparsers)
+    from .sdk.cli import configure as configure_plugins, execute as execute_plugins
+    configure_plugins(subparsers)
     args = parser.parse_args(argv)
     ledger = PromptLedger()
+    if args.command == "plugins":
+        try:
+            return execute_plugins(ledger, args)
+        except Exception as exc:
+            return _error(str(exc), 2)
+    if args.command == "integrations":
+        try:
+            return execute(ledger, args)
+        except Exception as exc:
+            return _error(str(exc), 2)
 
     try:
         if args.command == "init":

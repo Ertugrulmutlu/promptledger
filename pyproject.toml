@@ -4,11 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "promptledger"
-version = "0.7.0"
-description = "Local-first prompt version control, review, and workspace dashboard for developers"
+version = "0.8.0"
+description = "Local-first prompt version control, evaluation, release gates, and plugin workspace"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "PromptLedger Contributors" }]
 classifiers = [
   "Programming Language :: Python :: 3",

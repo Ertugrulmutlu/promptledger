@@ -4,6 +4,31 @@ All notable changes to PromptLedger are documented in this file.
 
 This project follows Keep a Changelog and Semantic Versioning.
 
+## [0.8.0] - 2026-11-28 (planned release)
+
+### Added
+- Typed SDK v1 with host-owned persistence, capability contracts, metadata-only discovery, explicit execution confirmation, per-workspace activation, scaffolding and structural conformance checks.
+- Five independently installable optional providers: Ollama, Promptfoo, MLflow, Hugging Face and OpenAI-compatible. Core retains zero mandatory third-party runtime dependencies. Existing integration CLI names remain a compatibility facade.
+- Prompt workspace editing with append-only versions, preserved metadata, stale-base guards and explicit possible-secret acknowledgement.
+- Evaluation Center, guarded Release Manager, Integrations Manager and Developer Center. Model evaluations support local Ollama and optional OpenAI-compatible local/cloud presets, model discovery, output limits, optional thinking, explicit remote consent, reported tokens/cost and saved results.
+- In-tab evaluation progress and completion/error notifications; one in-flight evaluation per dashboard server, without durable queue or reload recovery.
+- Searchable model catalog with free/paid/unknown pricing, reported batch support, refresh and pagination; batch-only models cannot be selected for standard evaluation. No batch execution.
+- Fresh isolated demo launcher with explicitly simulated evaluation results, and `promptledger --version`.
+
+### Changed
+- Simplified dashboard: equal-height prompt and integration cards, tabbed inspector with deferred history/compare, centered release review, searchable paginated release/evaluation lists, dedicated evaluation form and run detail dialogs, and compact developer scaffold commands.
+- Guarded promotion rechecks policy and concrete versions transactionally with matching nonempty dataset identities. Historical manual labels remain unguarded. Dynamic OpenRouter routing evaluations are excluded from regression gates and guarded promotion, including historical records.
+- Remote calls require explicit consent and environment-only credentials; no automatic retry/fallback. Custom API endpoints remain CLI-only. Optional providers are trusted code, not sandboxed.
+- Documented live smoke tests for Ollama, Promptfoo, local/loopback MLflow, private Hugging Face publication, DeepSeek and OpenRouter; not all remote provider combinations are tested.
+- Release packaging metadata, provider documentation, MIT license files and multi-platform CI/build verification updated.
+- Reorganized the repository README and documentation into dedicated user, dashboard and integration guides; expanded provider usage examples.
+
+### Fixed
+- Dashboard HTTP writes enforce loopback Host/Origin checks and session tokens; static path traversal and unsafe comparison rendering hardened. Rejected small HTTP bodies are drained within bounded time/size to improve readable 403 responses on Windows; invalid non-ASCII session tokens are rejected safely.
+- Inference no longer holds the shared dashboard write lock. Prompt detail initial loading uses one request and defers diff calculation; compatible baseline/candidate selection corrected.
+- Extended heuristic secret detection, normalized `.gitignore` encoding, and excluded local databases, credentials and build caches. Tests isolate the caller's workspace environment.
+- Improved preference parsing, malformed preference diagnostics, model/provider errors and unknown-metric handling; no fabricated comparison, pricing or token data.
+
 ## [0.7.0] - 2026-07-13
 
 ### Added

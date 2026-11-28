@@ -6,11 +6,13 @@ const state = {
   facets: {},
   stats: null,
   selectedPrompt: null,
+  workspacePrompt: null,
   selectedVersion: null,
   selectedVersionDetail: null,
   versions: [],
   versionDetails: new Map(),
   compareInitialized: false,
+  detailTab: "overview",
   draggedPromptId: null,
   selectedCards: new Set(),
   toastTimer: null,
@@ -21,7 +23,8 @@ const el = (id) => document.getElementById(id);
 async function getJson(url) {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`Request failed: ${response.status}`);
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error ? `${body.error} (HTTP ${response.status})` : `Request failed: ${response.status}`);
   }
   return response.json();
 }
@@ -86,7 +89,25 @@ function enhanceSelect(select) {
   wrapper.prepend(select);
 
   const trigger = wrapper.querySelector(".custom-select-trigger");
-  trigger.addEventListener("click", () => {
+  const menu = wrapper.querySelector(".custom-select-menu");
+  const label = wrapper.closest("label");
+  trigger.setAttribute("aria-label", select.getAttribute("aria-label") || label?.childNodes[0]?.textContent.trim() || select.id);
+  trigger.setAttribute("aria-expanded", "false");
+  const sync = () => trigger.setAttribute("aria-expanded", String(wrapper.classList.contains("open")));
+  new MutationObserver(sync).observe(wrapper, {attributes:true, attributeFilter:["class"]});
+  wrapper.addEventListener("keydown", event => {
+    if (event.key === "Escape" && wrapper.classList.contains("open")) {
+      event.preventDefault(); event.stopPropagation(); wrapper.classList.remove("open"); trigger.focus();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault(); wrapper.classList.add("open");
+      const items = [...menu.querySelectorAll("button:not(:disabled)")];
+      const current = items.indexOf(document.activeElement);
+      const index = event.key === "Home" ? 0 : event.key === "End" ? items.length-1 : current < 0 ? (event.key === "ArrowDown" ? 0 : items.length-1) : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items[index]?.focus();
+    } else if (event.key === "Tab") { wrapper.classList.remove("open"); }
+  });
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault();
     document.querySelectorAll(".custom-select.open").forEach((item) => {
       if (item !== wrapper) item.classList.remove("open");
     });
@@ -102,7 +123,8 @@ function refreshCustomSelect(select) {
   const triggerText = wrapper.querySelector(".custom-select-trigger span");
   const menu = wrapper.querySelector(".custom-select-menu");
   const selected = select.options[select.selectedIndex];
-  triggerText.textContent = selected ? selected.textContent : "";
+  triggerText.textContent = selected ? selected.textContent : "No options";
+  wrapper.querySelector(".custom-select-trigger").disabled = select.disabled || !select.options.length;
   menu.innerHTML = "";
   [...select.options].forEach((option) => {
     const item = document.createElement("button");
@@ -110,10 +132,13 @@ function refreshCustomSelect(select) {
     item.className = "custom-select-option";
     if (option.value === select.value) item.classList.add("selected");
     item.textContent = option.textContent;
-    item.addEventListener("click", () => {
+    item.disabled = option.disabled;
+    item.addEventListener("click", (event) => {
+      event.preventDefault();
       select.value = option.value;
       wrapper.classList.remove("open");
       refreshCustomSelect(select);
+      wrapper.querySelector(".custom-select-trigger").focus();
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     menu.append(item);
@@ -253,13 +278,16 @@ function renderBoard() {
     card.querySelector(".card-preview").textContent = prompt.content_preview || "No preview available.";
     card.querySelector(".updated").textContent = formatDate(prompt.updated_at);
     const meta = card.querySelector(".card-meta");
-    [
-      prompt.env && prompt.env,
-      prompt.role,
-      prompt.evaluation_status,
-      ...prompt.tags.slice(0, 3),
-      ...prompt.markers,
-    ].filter(Boolean).forEach((item) => meta.append(badge(item)));
+    const cardBadges = [prompt.evaluation_status, ...prompt.markers, prompt.env, prompt.role, ...prompt.tags].filter(Boolean);
+    const visibleBadges = cardBadges.length > 4 ? cardBadges.slice(0, 3) : cardBadges;
+    visibleBadges.forEach((item) => {const chip=badge(item);chip.title=item;meta.append(chip);});
+    if (cardBadges.length > 4) {
+      const more = badge(`+${cardBadges.length - 3} more`);
+      more.title = cardBadges.slice(3).join(', ');
+      meta.append(more);
+    }
+    card.querySelector('h3').title = prompt.prompt_id;
+    card.querySelector('.card-kicker').title = prompt.collection || 'Uncollected';
 
     card.addEventListener("click", (event) => {
       if (event.shiftKey) {
@@ -374,7 +402,7 @@ async function toggleMarker(promptId, version, markerName, shouldSet) {
   const method = shouldSet ? "POST" : "DELETE";
   const response = await fetch(
     `/api/prompts/${encodeURIComponent(promptId)}/versions/${version}/markers/${markerName}`,
-    { method },
+    { method, headers: {"X-PromptLedger-Token": await dashboardToken()} },
   );
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -383,31 +411,88 @@ async function toggleMarker(promptId, version, markerName, shouldSet) {
   return response.json();
 }
 
-async function loadVersion(versionNumber) {
-  const key = `${state.selectedPrompt}@${versionNumber}`;
-  if (!state.versionDetails.has(key)) {
-    const data = await getJson(`/api/prompts/${encodeURIComponent(state.selectedPrompt)}/versions/${versionNumber}`);
-    state.versionDetails.set(key, data);
-  }
-  return state.versionDetails.get(key);
+let detailGeneration = 0, versionGeneration = 0, compareGeneration = 0;
+let detailReturnFocus = null;
+function detailStatus(message = "") {
+  el("detail-status").textContent = message;
+  el("detail-status").hidden = !message;
 }
-
-async function openPrompt(promptId) {
-  state.selectedPrompt = promptId;
-  state.versionDetails.clear();
-  state.compareInitialized = false;
-  const data = await getJson(`/api/prompts/${encodeURIComponent(promptId)}/versions`);
-  state.versions = data.versions;
-  const latest = state.versions[0];
-  if (!latest) return;
-  renderBoard();
-  el("detail-modal").classList.remove("compare-only");
+function showDetailModal() {
   el("detail-modal").classList.remove("is-hidden");
-  await selectVersion(latest.version);
+  document.body.classList.add("detail-open");
+  document.querySelector(".app-shell").inert = true;
+  el("modal-close").focus();
 }
-
+function showDetailTab(tab) {
+  state.detailTab = tab;
+  ++compareGeneration;
+  document.querySelectorAll("[data-detail-tab]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.detailTab === tab));
+  });
+  document.querySelectorAll("[data-detail-view]").forEach(panel => {
+    panel.classList.toggle("is-hidden", panel.dataset.detailView !== tab);
+  });
+  if (tab === "history") renderTimeline();
+  if (tab === "evaluations") renderEvaluations(state.selectedVersionDetail?.evaluations || []);
+  if (tab === "compare") {
+    if (!state.compareInitialized) updateCompareOptions();
+    renderCompare();
+  }
+}
+function syncDetailVersionPicker() {
+  const select = el("detail-version");
+  select.replaceChildren(...state.versions.map(v => new Option(`v${v.version}${v.version === state.versions[0]?.version ? " · Latest" : ""}`, v.version)));
+  select.value = String(state.selectedVersion);
+  refreshCustomSelect(select);
+  el("detail-version-count").textContent = state.versions.length;
+  const compare = document.querySelector('[data-detail-tab="compare"]');
+  compare.disabled = state.versions.length < 2;
+  compare.title = compare.disabled ? "Save another version to compare changes" : "Compare two versions";
+}
+async function loadVersion(versionNumber, promptId = state.selectedPrompt) {
+  const key = `${promptId}@${versionNumber}`;
+  const cached = state.versionDetails.get(key);
+  if (cached) return cached;
+  const data = await getJson(`/api/prompts/${encodeURIComponent(promptId)}/versions/${versionNumber}`);
+  if (state.selectedPrompt === promptId) state.versionDetails.set(key, data);
+  return data;
+}
+async function openPrompt(promptId) {
+  const generation = ++detailGeneration;
+  ++versionGeneration; ++compareGeneration;
+  detailReturnFocus = document.activeElement;
+  try {
+    const data = await getJson(`/api/prompts/${encodeURIComponent(promptId)}`);
+    if (generation !== detailGeneration || !data.latest) return;
+    state.selectedPrompt = promptId;
+    state.workspacePrompt = promptId;
+    state.versionDetails.clear();
+    state.compareInitialized = false;
+    state.versions = data.versions;
+    state.selectedVersion = data.latest.version;
+    state.versionDetails.set(`${promptId}@${data.latest.version}`, data.latest);
+    document.querySelectorAll(".workspace-card").forEach(card => card.classList.toggle("active", card.dataset.promptId === promptId));
+    el("detail-modal").classList.remove("compare-only");
+    el("detail-modal").scrollTop = 0;
+    detailStatus();
+    document.querySelector(".detail-more").open = false;
+    state.detailTab = "overview";
+    renderSelectedVersion(data.latest);
+    syncDetailVersionPicker();
+    showDetailTab("overview");
+    showDetailModal();
+  } catch (error) {
+    if (generation === detailGeneration) showToast(error.message);
+  }
+}
 function closeModal() {
+  ++detailGeneration; ++versionGeneration; ++compareGeneration;
+  if (el("detail-modal").classList.contains("is-hidden")) return;
   el("detail-modal").classList.add("is-hidden");
+  document.body.classList.remove("detail-open");
+  document.querySelector(".app-shell").inert = false;
+  if (detailReturnFocus?.isConnected && detailReturnFocus.getClientRects().length) detailReturnFocus.focus();
+  else el("p1-new")?.focus();
 }
 
 function renderSelectedVersion(version) {
@@ -433,7 +518,9 @@ function renderSelectedVersion(version) {
     version.role,
     ...version.markers,
   ]);
-  renderEvaluations(version.evaluations || []);
+  el("detail-eval-count").textContent = (version.evaluations || []).length;
+  el("copy-prompt").textContent = "Copy prompt";
+  if (state.detailTab === "evaluations") renderEvaluations(version.evaluations || []);
 }
 
 function renderEvaluations(runs) {
@@ -445,7 +532,7 @@ function renderEvaluations(runs) {
   if (!runs.length) {
     const empty = document.createElement("p");
     empty.className = "evaluation-empty";
-    empty.textContent = "Record externally produced benchmark metrics with promptledger eval record.";
+    empty.textContent = "No tests recorded yet. Use Run evaluation to test this version with Ollama, or import external results using the CLI.";
     target.append(empty);
     return;
   }
@@ -485,14 +572,14 @@ function renderTimeline() {
   target.innerHTML = "";
   el("timeline-subtitle").textContent = `${state.versions.length} versions, newest first`;
   state.versions.forEach((version, index) => {
-    const item = document.createElement("button");
+    const item = document.createElement("div");
     item.className = "timeline-item";
     if (version.version === state.selectedVersion) item.classList.add("active");
     item.innerHTML = `
-      <div class="timeline-main">
+      <button type="button" class="timeline-main">
         <strong></strong>
         <span class="timeline-date"></span>
-      </div>
+      </button>
       <p></p>
       <div class="timeline-badges"></div>
       <div class="timeline-actions">
@@ -519,17 +606,34 @@ function renderTimeline() {
       showToast(present ? `Removed ${marker}` : `Marked as ${marker}`);
       await refreshDashboardData();
     });
-    item.addEventListener("click", () => selectVersion(version.version));
+    item.querySelector(".timeline-main").addEventListener("click", async () => {
+      await selectVersion(version.version);
+      if (state.selectedVersion === version.version && !el("detail-modal").classList.contains("is-hidden")) showDetailTab("overview");
+    });
     target.append(item);
   });
 }
 
 async function selectVersion(versionNumber) {
-  state.selectedVersion = versionNumber;
-  const version = await loadVersion(versionNumber);
-  renderSelectedVersion(version);
-  renderTimeline();
-  updateCompareOptions();
+  const generation = ++versionGeneration;
+  const promptId = state.selectedPrompt;
+  detailStatus(`Loading v${versionNumber}…`);
+  try {
+    const version = await loadVersion(versionNumber, promptId);
+    if (generation !== versionGeneration || promptId !== state.selectedPrompt) return;
+    state.selectedVersion = versionNumber;
+    renderSelectedVersion(version);
+    el("detail-version").value = String(versionNumber);
+    refreshCustomSelect(el("detail-version"));
+    if (state.detailTab === "history") renderTimeline();
+    detailStatus();
+  } catch(error) {
+    if (generation === versionGeneration) {
+      el("detail-version").value = String(state.selectedVersion);
+      refreshCustomSelect(el("detail-version"));
+      detailStatus(error.message);
+    }
+  }
 }
 
 function updateCompareOptions() {
@@ -558,7 +662,6 @@ function updateCompareOptions() {
   }
   refreshCustomSelect(left);
   refreshCustomSelect(right);
-  renderCompare();
 }
 
 function renderDiffLine(target, item) {
@@ -619,16 +722,30 @@ function directDisplayDiff(left, right) {
 }
 
 async function renderCompare() {
-  if (!state.selectedPrompt) return;
+  if (!state.selectedPrompt || state.detailTab !== "compare") return;
+  const generation = ++compareGeneration;
+  const promptId = state.selectedPrompt;
   const leftValue = el("compare-left").value;
   const rightValue = el("compare-right").value;
-  if (!leftValue || !rightValue) return;
-  const [left, right, comparison] = await Promise.all([
-    loadVersion(Number(leftValue)),
-    loadVersion(Number(rightValue)),
-    getJson(`/api/prompts/${encodeURIComponent(state.selectedPrompt)}/compare?from=${encodeURIComponent(leftValue)}&to=${encodeURIComponent(rightValue)}`),
-  ]);
-  renderStructuredCompare(left, right, comparison.diff, comparison.evaluation);
+  const status = el("compare-status");
+  const grid = document.querySelector(".compare-grid");
+  const result = el("evaluation-comparison");
+  grid.hidden = result.hidden = true;
+  status.hidden = false;
+  if (!leftValue || !rightValue || leftValue === rightValue) {
+    status.textContent = "Choose two different versions to see what changed.";
+    return;
+  }
+  status.textContent = "Comparing versions…";
+  try {
+    const comparison = await getJson(`/api/prompts/${encodeURIComponent(promptId)}/compare?from=${encodeURIComponent(leftValue)}&to=${encodeURIComponent(rightValue)}`);
+    if (generation !== compareGeneration || state.detailTab !== "compare" || promptId !== state.selectedPrompt) return;
+    renderStructuredCompare({prompt_id:promptId,version:leftValue},{prompt_id:promptId,version:rightValue},comparison.diff,comparison.evaluation);
+    status.hidden = true;
+    grid.hidden = result.hidden = false;
+  } catch(error) {
+    if (generation === compareGeneration) status.textContent = error.message;
+  }
 }
 
 async function openSelectedCompare() {
@@ -637,11 +754,20 @@ async function openSelectedCompare() {
     .map((promptId) => state.prompts.find((prompt) => prompt.prompt_id === promptId) || state.allPrompts.find((prompt) => prompt.prompt_id === promptId))
     .filter(Boolean);
   if (selected.length !== 2) return;
+  const generation = ++detailGeneration;
+  ++versionGeneration; ++compareGeneration;
+  detailReturnFocus = document.activeElement;
   const [left, right] = await Promise.all(selected.map((prompt) => loadLatestPrompt(prompt)));
+  if (generation !== detailGeneration) return;
   state.selectedPrompt = null;
   state.selectedVersionDetail = right;
   el("detail-modal").classList.add("compare-only");
-  el("detail-modal").classList.remove("is-hidden");
+  state.detailTab = "compare";
+  document.querySelectorAll("[data-detail-view]").forEach(panel => panel.classList.toggle("is-hidden", panel.dataset.detailView !== "compare"));
+  detailStatus();
+  el("compare-status").hidden = true;
+  document.querySelector(".compare-grid").hidden = false;
+  el("evaluation-comparison").hidden = false;
   el("modal-title").textContent = `${left.prompt_id} vs ${right.prompt_id}`;
   el("modal-meta").innerHTML = "";
   [`${left.prompt_id}@v${left.version}`, `${right.prompt_id}@v${right.version}`].forEach((item) => {
@@ -650,11 +776,12 @@ async function openSelectedCompare() {
     el("modal-meta").append(span);
   });
   appendBadges(el("modal-badges"), ["latest versions"]);
-  el("compare-left").innerHTML = `<option>${left.prompt_id}@v${left.version}</option>`;
-  el("compare-right").innerHTML = `<option>${right.prompt_id}@v${right.version}</option>`;
+  el("compare-left").replaceChildren(new Option(`${left.prompt_id}@v${left.version}`));
+  el("compare-right").replaceChildren(new Option(`${right.prompt_id}@v${right.version}`));
   refreshCustomSelect(el("compare-left"));
   refreshCustomSelect(el("compare-right"));
   renderStructuredCompare(left, right, directDisplayDiff(left, right));
+  showDetailModal();
 }
 
 async function applyFilters() {
@@ -691,12 +818,18 @@ async function refreshDashboardData() {
   state.stats = stats;
   renderStats(stats);
   await applyFilters();
-  if (state.selectedPrompt) {
-    const data = await getJson(`/api/prompts/${encodeURIComponent(state.selectedPrompt)}/versions`);
+  if (state.selectedPrompt && !el("detail-modal").classList.contains("is-hidden")) {
+    const generation = detailGeneration;
+    const promptId = state.selectedPrompt;
+    const data = await getJson(`/api/prompts/${encodeURIComponent(promptId)}/versions`);
+    if (generation !== detailGeneration || promptId !== state.selectedPrompt) return;
     state.versions = data.versions;
     state.versionDetails.clear();
+    state.compareInitialized = false;
+    syncDetailVersionPicker();
     if (state.selectedVersion) {
       await selectVersion(state.selectedVersion);
+      if (generation === detailGeneration && state.detailTab === "compare") showDetailTab("compare");
     }
   }
 }
@@ -716,7 +849,7 @@ async function init() {
   state.prompts = prompts.prompts;
   state.facets = prompts.facets;
   state.stats = stats;
-  ["collection-filter", "role-filter", "env-filter", "marker-filter", "sort-mode", "compare-left", "compare-right"].forEach((id) => {
+  ["collection-filter", "role-filter", "env-filter", "marker-filter", "sort-mode", "detail-version", "compare-left", "compare-right"].forEach((id) => {
     enhanceSelect(el(id));
   });
   setOptions(el("collection-filter"), state.facets.collections || [], "All collections");
@@ -733,11 +866,13 @@ async function init() {
 });
 el("sort-mode").addEventListener("change", renderBoard);
 el("reset-layout-side").addEventListener("click", resetLayout);
-el("compare-selected").addEventListener("click", openSelectedCompare);
+el("compare-selected").addEventListener("click", () => openSelectedCompare().catch(error => showToast(error.message)));
 el("modal-close").addEventListener("click", closeModal);
 el("detail-modal").addEventListener("click", (event) => {
   if (event.target === el("detail-modal")) closeModal();
 });
+document.querySelectorAll("[data-detail-tab]").forEach(button => button.addEventListener("click", () => showDetailTab(button.dataset.detailTab)));
+el("detail-version").addEventListener("change", () => selectVersion(Number(el("detail-version").value)));
 el("compare-left").addEventListener("change", renderCompare);
 el("compare-right").addEventListener("change", renderCompare);
 el("copy-prompt").addEventListener("click", () => {
@@ -749,14 +884,21 @@ el("copy-command").addEventListener("click", () => {
   copyText(`promptledger add --id ${promptId} --file <path> --quick`, "Copied command");
 });
 document.addEventListener("keydown", (event) => {
+  if (el("p1-editor")?.open || el("ev-model-dialog")?.open || el("ev-run-dialog")?.open) return;
   if (event.key === "Escape") closeModal();
+  if (event.key === "Tab" && !el("detail-modal").classList.contains("is-hidden")) {
+    const controls = [...el("detail-modal").querySelectorAll("button:not(:disabled),summary,[tabindex=\"0\"]")].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last?.focus();}
+    else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first?.focus();}
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c" && !el("detail-modal").classList.contains("is-hidden")) {
-    if (state.selectedVersionDetail) {
+    if (state.selectedVersionDetail && !window.getSelection()?.toString() && !document.activeElement?.matches("input,textarea,[contenteditable]")) {
       event.preventDefault();
       copyText(state.selectedVersionDetail.content || "", "Copied prompt");
     }
   }
-  if (event.key === "/" && document.activeElement !== el("search")) {
+  if (event.key === "/" && !document.activeElement?.matches("input, textarea, select, [contenteditable]")) {
     event.preventDefault();
     el("search").focus();
   }

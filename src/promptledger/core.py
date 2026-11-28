@@ -6,6 +6,7 @@ import csv
 import difflib
 import hashlib
 import json
+import re
 import warnings
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,7 +44,13 @@ class PromptRecord:
     created_at: str
 
 
+# Keep the original warnings for compatibility; additional token families
+# use a minimum length to avoid matching common words such as hf_model.
 SECRET_PATTERNS = ("sk-", "AKIA", "-----BEGIN")
+SECRET_TOKEN_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])(?:hf_|gsk_|gh[pousr]_|github_pat_|xox[baprs]-|AIza)"
+    r"[A-Za-z0-9_-]{12,}"
+)
 BUILTIN_MARKERS = ("milestone", "stable")
 BUILTIN_ROLES = ("system", "user", "template", "modelfile", "eval")
 
@@ -53,7 +60,7 @@ def normalize_newlines(text: str) -> str:
 
 
 def contains_secret(text: str) -> bool:
-    return any(pattern in text for pattern in SECRET_PATTERNS)
+    return any(pattern in text for pattern in SECRET_PATTERNS) or bool(SECRET_TOKEN_PATTERN.search(text))
 
 
 def normalize_collection(value: str | None) -> str | None:
@@ -114,6 +121,7 @@ class PromptLedger:
         role: str | None = None,
         metrics: dict[str, Any] | None = None,
         warn_on_secrets: bool = True,
+        *, expected_base_version: int | None = None,
     ) -> dict[str, Any]:
         content = normalize_newlines(content)
         collection = normalize_collection(collection)
@@ -126,6 +134,8 @@ class PromptLedger:
         metrics_json = json.dumps(metrics) if metrics is not None else None
 
         with self._connect() as conn:
+            if expected_base_version is not None:
+                conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """
                 SELECT version, content_hash
@@ -136,6 +146,8 @@ class PromptLedger:
                 """,
                 (prompt_id,),
             ).fetchone()
+            if expected_base_version is not None and (int(row["version"]) if row else 0) != expected_base_version:
+                raise ValueError("Prompt changed or ID already exists. Reopen the latest version before saving.")
             if row and row["content_hash"] == content_hash:
                 return {
                     "created": False,
@@ -306,6 +318,41 @@ class PromptLedger:
                 (prompt_id, label, old_version, version, updated_at),
             )
             conn.commit()
+
+    def promote_label(self, prompt_id: str, label: str, baseline: int,
+                      candidate: int, policy: dict[str, Any]) -> dict[str, Any]:
+        """Guarded compare-and-set promotion; the existing label must match baseline.
+
+        Serialize against SQLite writers while evaluating and updating the label.
+        Manual set_label remains an explicitly unguarded compatibility API.
+        """
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError("Release label required.")
+        if type(baseline) is not int or type(candidate) is not int or min(baseline, candidate) < 1:
+            raise ValueError("Concrete positive version numbers required.")
+        suite, model, _ = parse_gate_policy(policy)
+        if not suite or not model:
+            raise ValueError("Guarded promotion requires an explicit suite and model.")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT version FROM labels WHERE prompt_id=? AND label=?", (prompt_id, label)).fetchone()
+            if row is None or row["version"] != baseline:
+                raise ValueError("Release label changed or does not exist; refresh and retry.")
+            result = self.evaluate_gate(prompt_id, baseline, candidate, policy)
+            left, right = result.comparison.baseline_run, result.comparison.candidate_run
+            comparable = bool(left.dataset_hash and left.dataset_hash == right.dataset_hash)
+            payload = {"promoted": False, "gate": result.to_dict(), "dataset_verified": comparable}
+            if not comparable:
+                payload["reason"] = "Matching nonempty dataset hashes required for guarded promotion."
+                return payload
+            if not result.passed:
+                payload["reason"] = "Regression gate failed."
+                return payload
+            now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            conn.execute("UPDATE labels SET version=?, updated_at=? WHERE prompt_id=? AND label=?", (candidate, now, prompt_id, label))
+            conn.execute("INSERT INTO label_events (prompt_id,label,old_version,new_version,updated_at) VALUES (?,?,?,?,?)", (prompt_id,label,baseline,candidate,now))
+            payload["promoted"] = True
+            return payload
 
     def set_marker(self, prompt_id: str, version: int, name: str) -> bool:
         self._validate_marker_name(name)
@@ -821,6 +868,13 @@ class PromptLedger:
         comparison = self.compare_evaluations(
             prompt_id, from_ref, to_ref, suite=suite, model=model
         )
+        # Legacy API records may have a hash even though the router can choose
+        # a different underlying model on each run.
+        for run in (comparison.baseline_run, comparison.candidate_run):
+            if ((run.metadata or {}).get("dynamic_routing") is True
+                or (run.suite == "openai-compatible:openrouter"
+                    and run.model in {"openrouter/free", "openrouter/auto"})):
+                raise ValueError("Dynamic model routing cannot be used for regression gates; evaluate both versions with a fixed model ID.")
         return evaluate_comparison_gate(comparison, rules)
 
     def export_evaluations(

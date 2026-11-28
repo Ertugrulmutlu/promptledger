@@ -255,18 +255,12 @@ def compare_versions(
         prompt_id=prompt_id, ref=right_ref.resolved_version, limit=2_147_483_647
     )
     if baseline_runs and candidate_runs:
-        baseline = baseline_runs[0]
-        candidate = next(
-            (
-                run for run in candidate_runs
-                if run.suite == baseline.suite and run.model == baseline.model
-            ),
-            None,
-        )
-        if candidate is not None:
-            evaluation = compare_runs(
-                prompt_id, left_ref.to_dict(), right_ref.to_dict(), baseline, candidate
-            ).to_dict()
+        for baseline in baseline_runs:
+            candidate = next((run for run in candidate_runs
+                if run.suite == baseline.suite and run.model == baseline.model), None)
+            if candidate is not None:
+                evaluation = compare_runs(prompt_id, left_ref.to_dict(), right_ref.to_dict(), baseline, candidate).to_dict()
+                break
     return {
         "prompt_id": prompt_id,
         "from_ref": left_ref.to_dict(),
@@ -341,3 +335,136 @@ def stats(ledger: PromptLedger) -> dict[str, int]:
         "roles": len(roles),
         "marked_versions": len(marked_versions),
     }
+
+
+def save_prompt(ledger: PromptLedger, data: dict[str, Any]) -> dict[str, Any]:
+    """Append content, never overwrite a stored version or inherit old scores."""
+    from promptledger.core import contains_secret
+    prompt_id = data.get("id")
+    content = data.get("content")
+    base = data.get("base_version")
+    if not isinstance(prompt_id, str) or not prompt_id.strip() or len(prompt_id) > 200 or any(c in prompt_id for c in "/\\\x00\r\n"):
+        raise ValueError("Enter a nonempty prompt ID without path separators (max 200 characters).")
+    prompt_id = prompt_id.strip()
+    if prompt_id in {".", ".."}:
+        raise ValueError("Invalid prompt ID.")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("Prompt content is required.")
+    if type(base) is not int or base < 0:
+        raise ValueError("A valid base version is required (0 for a new prompt).")
+    if contains_secret(content) and data.get("allow_secret") is not True:
+        raise ValueError("Possible secret detected. Remove it, or explicitly acknowledge local storage.")
+    def optional(key):
+        value = data.get(key)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{key} must be text.")
+        return value.strip() or None if value else None
+    reason = optional("reason")
+    if not reason:
+        raise ValueError("Describe why you are creating this version.")
+    ledger._ensure_initialized()
+    current = ledger.get(prompt_id)
+    if (current.version if current else 0) != base:
+        raise ValueError("Prompt changed or ID already exists. Reopen the latest version before saving.")
+    if current:
+        fields = {k: getattr(current, k) for k in ("author", "tags", "env", "collection", "role")}
+    else:
+        tags = optional("tags")
+        fields = {k: optional(k) for k in ("author", "env", "collection", "role")}
+        fields["tags"] = [t.strip() for t in tags.split(",") if t.strip()] if tags else None
+    return ledger.add(prompt_id, content, reason=reason, expected_base_version=base, **fields)
+
+
+# Fixed endpoints only in the browser; custom URLs remain CLI-only.
+_MODEL_PROVIDERS = {
+    "ollama": ("Ollama", None, False),
+    "openrouter": ("OpenRouter", "OPENROUTER_API_KEY", True),
+    "deepseek": ("DeepSeek", "DEEPSEEK_API_KEY", True),
+    "openai": ("OpenAI", "OPENAI_API_KEY", True),
+    "groq": ("Groq", "GROQ_API_KEY", True),
+    "lmstudio": ("LM Studio", "LMSTUDIO_API_KEY", False),
+    "vllm": ("vLLM", "VLLM_API_KEY", False),
+}
+
+
+def model_providers(registry):
+    import os
+    statuses = {p["name"]: p["status"] for p in registry.list()}
+    result = []
+    for name, (title, env, remote) in _MODEL_PROVIDERS.items():
+        plugin = "ollama" if name == "ollama" else "openai-compatible"
+        status = statuses.get(plugin, "not-installed")
+        configured = bool(os.environ.get(env, "").strip()) if env else False
+        result.append(dict(id=name, title=title, remote=remote, plugin=plugin,
+                           status=status, credential_env=env, credential_set=configured,
+                           ready=status in ("available", "enabled") and (not remote or configured)))
+    return {"providers": result}
+
+
+def _evaluation_provider(data, allowed):
+    if set(data) - allowed:
+        raise ValueError("Unsupported evaluation options; API keys and custom endpoints are not accepted here.")
+    if data.get("confirmed") is not True:
+        raise ValueError("Confirm trusted plugin execution first.")
+    name = data.get("provider")
+    if not isinstance(name, str) or name not in _MODEL_PROVIDERS:
+        raise ValueError("Choose a supported model provider.")
+    remote = _MODEL_PROVIDERS[name][2]
+    if remote and data.get("allow_remote") is not True:
+        raise ValueError("Confirm remote API access; prompt content may leave your computer and incur costs.")
+    return name, ("ollama" if name == "ollama" else "openai-compatible"), remote
+
+
+def list_model_catalog(ledger, registry, data):
+    name, plugin, remote = _evaluation_provider(data, {"provider", "confirmed", "allow_remote"})
+    options = {} if name == "ollama" else {"provider": name, "allow_remote": remote}
+    result = registry.invoke(plugin, "healthcheck", ledger, options, True)
+    models = result.get("models", [])
+    if not isinstance(models, list):
+        raise ValueError("Invalid model catalog.")
+    ids = sorted(set(m for m in models if isinstance(m, str) and 0 < len(m) <= 256))
+    result_catalog = result.get("catalog", [])
+    # Only forward bounded display metadata from the typed provider, not raw API bodies.
+    by_id = {}
+    if isinstance(result_catalog, list):
+        for item in result_catalog:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                continue
+            ident = item["id"]
+            title = item.get("name")
+            price = item.get("pricing")
+            batch = item.get("batch")
+            entry = {"id": ident, "name": title[:256] if isinstance(title, str) else ident,
+                     "pricing": price if price in ("free", "paid") else "unknown",
+                     "batch": batch if batch in ("supported", "only", "no") else "unknown",
+                     "selectable": item.get("selectable") is not False and batch != "only"}
+            for key in ("input_per_million", "output_per_million", "per_request"):
+                value = item.get(key)
+                if type(value) in (int, float) and 0 <= value <= 1e12:
+                    entry[key] = value
+            by_id[ident] = entry
+    return {"models": ids, "catalog": [by_id.get(m, {"id": m, "name": m, "pricing": "unknown", "batch": "unknown", "selectable": True}) for m in ids]}
+
+
+def run_local_evaluation(ledger: PromptLedger, registry, data: dict[str, Any]) -> dict[str, Any]:
+    """Explicit evaluation through allowlisted providers, never generic plugin execution."""
+    name, plugin, remote = _evaluation_provider(data, {"provider", "id", "version", "model", "expected", "confirmed", "allow_remote", "max_tokens", "thinking"})
+    prompt_id, version = data.get("id"), data.get("version")
+    model, expected = data.get("model"), data.get("expected")
+    if not isinstance(prompt_id, str) or not prompt_id.strip() or type(version) is not int or version < 1:
+        raise ValueError("Choose a prompt and concrete version.")
+    if not isinstance(model, str) or not model.strip() or not isinstance(expected, str) or not expected.strip():
+        raise ValueError("Model and expected text are required.")
+    options = {"id": prompt_id, "ref": version, "model": model.strip(), "expected": expected}
+    if name != "ollama":
+        limit = data.get("max_tokens", 256)
+        if type(limit) is not int or not 1 <= limit <= 32768:
+            raise ValueError("Maximum output tokens must be between 1 and 32768.")
+        options.update(provider=name, allow_remote=remote, max_tokens=limit)
+        if "thinking" in data:
+            if name not in ("deepseek", "openrouter") or type(data["thinking"]) is not bool:
+                raise ValueError("Thinking setting is not supported for this provider.")
+            options["thinking"] = data["thinking"]
+    elif "max_tokens" in data or "thinking" in data:
+        raise ValueError("These options are not supported by the Ollama adapter.")
+    return registry.invoke(plugin, "evaluate", ledger, options, True).to_dict()

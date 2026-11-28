@@ -17,6 +17,15 @@
           <span id="version-count" class="count">0</span>
         </div>
 
+        <nav class="workspace-nav" aria-label="Workspace sections">
+          <button type="button" data-page="prompts" class="ghost-button active" aria-current="page">Prompts</button>
+          <button type="button" data-page="evaluations" class="ghost-button">Evaluations <span id="ev-nav-status" hidden></span></button>
+          <button type="button" data-page="releases" class="ghost-button">Release gates</button>
+          <div class="section-label">Ecosystem</div>
+          <button type="button" data-page="integrations" class="ghost-button">Integrations</button>
+          <button type="button" data-page="developer" class="ghost-button">Developer</button>
+        </nav>
+        <div id="prompt-filters">
         <div class="search-wrap sidebar-search">
           <span class="search-icon">/</span>
           <input id="search" type="search" placeholder="Search prompt text">
@@ -31,25 +40,28 @@
         </div>
 
         <button id="reset-layout-side" class="ghost-button" type="button">Reset layout</button>
-        <p class="sidebar-note">Prompt content is read-only here. Local markers can be updated; card layout stays in this browser.</p>
+        </div><p class="sidebar-note">Local workspace · Optional providers · No automatic publishing</p>
       </aside>
 
       <main class="content">
+        <div id="page-prompts">
         <section class="topbar">
           <div>
             <div class="eyebrow">Workspace</div>
             <h2>Your prompt workspace</h2>
-            <p>Organize prompt artifacts locally, then open cards for history and compare.</p>
+            <p>Your saved prompts stay on this computer. Open a card to view its versions, compare changes or copy its content.</p>
           </div>
           <div id="stats" class="stats"></div>
         </section>
 
+        <div id="p1-first-use"></div>
         <section class="workspace-toolbar panel">
           <div>
             <strong id="card-count">0 cards</strong>
             <span>Drag cards to arrange this workspace.</span>
           </div>
           <div class="toolbar-actions">
+            <button id="p1-new" class="ghost-button p1-primary" type="button">+ New prompt</button>
             <button id="compare-selected" class="ghost-button is-hidden" type="button">Compare selected</button>
             <select id="sort-mode" aria-label="Sort cards">
               <option value="layout">Saved layout</option>
@@ -64,10 +76,101 @@
         <section id="workspace-empty" class="empty-state is-hidden">
           <div class="empty-icon">PL</div>
           <h2>No prompt cards found</h2>
-          <p>Adjust search or filters, or add prompt versions with the CLI.</p>
+          <p>Adjust search or filters, or use New prompt to create a local version.</p>
+        </section>
+        </div>
+        <section id="page-evaluations" class="is-hidden workspace-page">
+          <div class="release-page-head"><div><div class="eyebrow">Quality</div><h2>Evaluation Center</h2><p>Compare saved tests or run a new local or API evaluation.</p></div><div class="p0-actions"><button id="ev-refresh" type="button" class="ghost-button">Refresh</button><button id="ev-new-run" type="button" class="ghost-button p1-primary">+ Run evaluation</button></div></div>
+          <div id="ev-results-view" class="ev-view">
+            <div class="panel p0-panel ev-results-panel">
+              <div class="ev-section-head"><h3>Compare versions</h3><span id="ev-status" role="status" aria-live="polite"></span></div>
+              <div class="p0-fields ev-main-filters"><label>Prompt<select id="ev-prompt"></select></label><label>Test suite<select id="ev-suite"></select></label><label>Model<select id="ev-model"></select></label><label>Metric<select id="ev-metric"></select></label></div>
+              <details id="ev-extra-filters"><summary>Dataset <span id="ev-context"></span></summary><label>Test dataset<select id="ev-dataset"></select></label><p class="release-note">Compare results from the same dataset. Unknown dataset identity cannot establish a trend.</p></details>
+              <div id="ev-chart" aria-live="polite"></div>
+            </div>
+            <div class="panel p0-panel"><div class="ev-section-head"><h3>Run history</h3><span id="ev-history-count"></span></div><div class="p0-table" id="ev-table"></div><div class="release-pagination"><span id="ev-page-count" aria-live="polite"></span><div class="p0-actions"><button id="ev-prev" type="button" class="ghost-button">Previous</button><button id="ev-next" type="button" class="ghost-button">Next</button></div></div></div>
+          </div>
+          <div class="panel p0-panel ev-run-panel" id="p1-run-panel" hidden>
+            <div class="ev-section-head"><h3>New evaluation</h3><button id="ev-back" type="button" class="ghost-button">← Results</button></div>
+            <div class="p0-fields"><label>Prompt<select id="p1-run-prompt"></select></label><label>Version<select id="p1-run-version"></select></label></div>
+            <div class="ev-mode-switch" role="group" aria-label="Execution mode"><button id="ev-mode-local" type="button" aria-pressed="true"><strong>Local model</strong><span>On your machine</span></button><button id="ev-mode-cloud" type="button" aria-pressed="false"><strong>Cloud API</strong><span>External service</span></button></div>
+            <label>Provider<select id="p1-run-provider"><option value="ollama">Ollama · Local</option></select></label>
+            <div class="ev-connection"><span id="p1-provider-status" role="status"></span><button id="ev-connection-help" type="button" class="ghost-button" aria-expanded="false" aria-controls="ev-connection-details">Details</button></div><div id="ev-connection-details" hidden></div>
+            <div class="ev-model-field"><label>Model<input id="p1-run-model" placeholder="qwen3.5:4b" autocomplete="off"></label><button id="p1-models" class="ghost-button" type="button">Find local models</button></div><div id="ev-selected-model-info" class="muted" hidden></div>
+            <div id="ev-api-settings" hidden><details><summary>Generation settings</summary><div class="p0-fields"><label>Maximum output tokens<input id="p1-max-tokens" type="number" min="1" max="32768" step="1" value="256"></label><label id="ev-thinking-field" hidden>Thinking<select id="p1-thinking"><option value="default">Provider default</option><option value="off">Off</option><option value="on">On</option></select></label></div><p class="release-note">Output limit only; input tokens and provider charges may also apply.</p></details></div>
+            <label>Expected response text<input id="p1-run-expected" placeholder="HELLO"></label><p class="release-note">Passes if the response contains this exact text (case-sensitive).</p>
+            <div id="ev-remote-warning" class="ev-remote-warning" hidden><p>Cloud requests send your prompt to the selected API. Charges and data policies may apply.</p><label class="p0-inline"><input id="p1-remote-consent" type="checkbox"> I approve sending this prompt.</label></div>
+            <div id="p1-run-status" role="status" aria-live="polite"></div>
+            <div class="release-footer"><button id="p1-integrations" class="ghost-button" type="button">Manage integrations</button><button id="p1-run" class="ghost-button p1-primary" type="button" disabled>Run evaluation</button></div>
+          </div>
+        </section>
+        <section id="page-releases" class="is-hidden workspace-page">
+          <div class="release-page-head"><div><div class="eyebrow">Governance</div><h2>Release Manager</h2><p>Manage local release labels and check new versions.</p></div><button id="release-refresh" class="ghost-button" type="button">Refresh</button></div>
+          <p id="release-list-status" role="status" aria-live="polite"></p>
+          <div id="release-list-view" class="panel p0-panel release-list">
+            <div class="release-list-toolbar"><h3>Current releases <span id="release-count" class="release-count"></span></h3><div class="release-filters"><input id="release-search" type="search" aria-label="Search releases" placeholder="Search prompts…"><label class="release-filter-label"><span class="release-sr">Filter label</span><select id="release-filter" aria-label="Filter label"></select></label></div></div>
+            <div id="release-labels" class="p0-table"></div>
+            <div class="release-pagination"><span id="release-page-count" aria-live="polite"></span><div class="p0-actions"><button id="release-prev" type="button" class="ghost-button">Previous</button><button id="release-next" type="button" class="ghost-button">Next</button></div></div>
+            <p class="release-note">Labels point to local prompt versions. They do not deploy anything.</p>
+          </div>
+          <div id="release-detail" class="panel p0-panel release-detail" hidden>
+            <div class="release-detail-head"><div><button id="release-back" type="button" class="ghost-button">← All releases</button><h3 id="release-title"></h3><p id="release-baseline"></p></div></div>
+            <div hidden><select id="release-prompt" aria-label="Prompt"></select><select id="release-label" aria-label="Target label"></select></div>
+            <div class="release-versions"><div class="release-version"><span>Current version</span><strong id="release-current">—</strong></div><span class="release-arrow" aria-hidden="true">→</span><div class="release-version"><label>Candidate version<select id="release-candidate"></select></label></div></div>
+            <div class="release-rule"><h3>Quality check</h3><div class="p0-fields"><label>Test suite<select id="policy-suite"></select></label><label>Model<select id="policy-model"></select></label><label>Metric<select id="policy-metric"></select></label></div><p id="policy-help" role="status"></p>
+            <details id="policy-settings"><summary>Quality rule settings <span id="release-rule-summary"></span></summary><div class="p0-fields"><label>Better result<select id="policy-direction"><option value="higher">Higher is better</option><option value="lower">Lower is better</option></select></label><label>Allowed regression<input id="policy-tolerance" type="number" min="0" step="any" value="0"></label></div><p class="release-note">0 permits no regression. Tolerance uses the metric’s own units.</p></details>
+            <details id="policy-advanced"><summary>Advanced JSON policy</summary><p>Use a custom policy with one or more metric rules. Higher is better for scores; lower is better for errors or latency.</p><label class="p0-inline"><input id="policy-use-json" type="checkbox"> Use custom JSON instead of the form</label><label>Policy JSON<textarea id="release-policy" rows="9" spellcheck="false" readonly aria-describedby="policy-json-hint" placeholder="Choose a comparable evaluation or load an example."></textarea></label><p id="policy-json-hint">Validation checks policy format, not release quality.</p><div class="p0-actions"><button id="policy-example" type="button" class="ghost-button">Load example</button><button id="policy-validate" type="button" class="ghost-button">Validate JSON</button><button id="policy-copy" type="button" class="ghost-button">Copy JSON</button></div><p id="policy-json-status" role="status" aria-live="polite"></p></details></div>
+            <div id="release-result" class="release-result" role="status" aria-live="polite"></div>
+            <div class="release-footer"><p class="release-note">Guarded promotion requires matching dataset hashes. Manual CLI label updates remain unguarded.</p><div class="p0-actions"><button id="release-check" class="ghost-button" type="button">Check quality</button><button id="release-promote" class="ghost-button p1-primary" type="button">Check &amp; promote</button></div></div>
+          </div>
+        </section>
+        <section id="page-integrations" class="is-hidden workspace-page">
+          <div class="eyebrow">Ecosystem</div><h2>Integrations Manager</h2><p>Discover and manage optional providers. Nothing runs automatically.</p><div class="p0-actions"><button id="plugins-refresh" class="ghost-button">Refresh providers</button></div><div id="plugin-cards" class="p0-grid"></div><p id="plugin-status" role="status"></p><details class="panel p0-panel plugin-help"><summary>Connecting providers &amp; security</summary><p>Install its optional package in the same Python environment as PromptLedger, then refresh. Enable or disable it for this workspace. Validate loads trusted Python code; a health check may contact its service. A healthy provider does not mean every operation has been tested.</p><p>Core works without any providers. Installed Python plugins are not sandboxed.</p></details>
+        </section>
+        <section id="page-developer" class="is-hidden workspace-page">
+          <div class="eyebrow">Ecosystem · SDK v1 preview</div><h2>Developer Center</h2><p>Build your own provider. Keep your integration independent of PromptLedger Core.</p>
+          <div class="dev-layout">
+            <section class="panel p0-panel dev-panel" aria-labelledby="dev-setup-title">
+              <div class="dev-step"><span>01</span><div><h3 id="dev-setup-title">Create a starter plugin</h3><p>Generate a Python package, example provider and tests.</p></div></div>
+              <label for="dev-name">Provider name<input id="dev-name" value="my-provider" autocomplete="off" spellcheck="false" maxlength="64" pattern="[a-z][a-z0-9-]*" aria-describedby="dev-name-hint"></label>
+              <p id="dev-name-hint" class="dev-hint">Lowercase letters, digits and hyphens.</p>
+              <div class="dev-package"><span>Package <strong id="dev-package-name"></strong></span><span>Folder <code id="dev-path"></code></span></div>
+              <div class="dev-step"><span>02</span><div><h3>Build and validate</h3><p>Run these steps in your active Python environment.</p></div></div>
+              <div class="dev-command-head"><span>Terminal commands</span><button id="dev-copy" type="button" class="ghost-button p1-primary">Copy all</button></div>
+              <div id="dev-commands" class="dev-commands"></div><p id="dev-status" class="dev-hint" role="status" aria-live="polite"></p>
+              <p class="dev-note">Commands are copied only, never executed here. The starter includes a character-count evaluation and a health check.</p>
+            </section>
+            <section class="panel p0-panel dev-panel" aria-labelledby="dev-sdk-title">
+              <div class="dev-step"><span>03</span><div><h3 id="dev-sdk-title">Explore SDK capabilities</h3><p>Choose a capability to see how to extend the starter.</p></div></div>
+              <div id="dev-capabilities" class="dev-capabilities" role="group" aria-label="SDK capabilities"></div>
+              <div id="dev-cap-detail" class="dev-cap-detail" aria-live="polite"><h3 id="dev-cap-title"></h3><p id="dev-cap-description"></p><details><summary>Technical signature</summary><pre id="dev-cap-signature" class="p0-output"></pre></details></div>
+              <details class="dev-contract"><summary>SDK contract &amp; sharing</summary><p>Implement TypedIntegration and each declared capability. Register the package in the <code>promptledger.plugins</code> entry point group. Run conformance and operation tests before sharing. Installed plugins are trusted Python code, not sandboxed. Structural conformance does not certify security or runtime behavior.</p></details>
+            </section>
+          </div>
         </section>
       </main>
     </div>
+
+    <dialog id="p1-editor" aria-labelledby="p1-editor-title" aria-describedby="p1-editor-hint">
+      <header class="editor-head">
+        <div><div class="eyebrow">Prompt workspace</div><h2 id="p1-editor-title">New prompt</h2><p id="p1-editor-hint">Save your first version locally.</p></div>
+        <button id="p1-close" class="ghost-button editor-close" type="button" aria-label="Close prompt editor">&times;</button>
+      </header>
+      <div class="editor-body">
+        <div class="editor-identity"><label for="p1-id">Prompt ID</label><input id="p1-id" maxlength="200" placeholder="customer-support" autocomplete="off"></div>
+        <section class="editor-code" aria-label="Prompt content">
+          <div class="editor-code-head"><label for="p1-content">Prompt text</label><span id="p1-content-count">0 characters</span></div>
+          <textarea id="p1-content" rows="6" placeholder="You are a helpful assistant…" spellcheck="false"></textarea>
+        </section>
+        <div class="editor-reason"><label for="p1-reason">Version note <span>Required</span></label><input id="p1-reason" placeholder="Initial draft or describe what changed"></div>
+        <details id="p1-create-meta" class="editor-meta"><summary>Optional metadata <span>Organize your workspace</span></summary><div class="editor-meta-grid"><label>Collection<input id="p1-collection" placeholder="e.g. support"></label><label>Role<select id="p1-role"><option value="">None</option><option>system</option><option>user</option><option>template</option><option>modelfile</option><option>eval</option></select></label><label>Author<input id="p1-author" placeholder="Name"></label><label>Environment<input id="p1-env" placeholder="e.g. dev"></label><label class="editor-meta-wide">Tags<input id="p1-tags" placeholder="support, tone, assistant"></label></div></details>
+        <div id="p1-secret-warning" class="editor-warning" hidden><strong>Possible secret detected</strong><p>Remove credentials before saving. Local storage is not encrypted by this editor.</p><label><input id="p1-secret" type="checkbox"> I understand and still want to save locally.</label></div>
+      </div>
+      <footer class="editor-footer">
+        <p id="p1-save-status" role="status" aria-live="polite"></p>
+        <div class="editor-footer-row"><span class="editor-local">● Local storage only</span><div class="editor-actions"><button id="p1-cancel" class="ghost-button" type="button">Cancel</button><button id="p1-save" class="ghost-button p1-primary" type="button">Save prompt</button></div></div>
+      </footer>
+    </dialog>
 
     <div id="detail-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="detail-modal">
@@ -79,14 +182,27 @@
             <div id="modal-meta" class="selected-meta"></div>
           </div>
           <div class="modal-actions">
-            <button id="copy-prompt" class="ghost-button" type="button">Copy latest prompt</button>
-            <button id="copy-command" class="ghost-button" type="button">Copy add --quick command</button>
+            <button id="p1-edit" class="ghost-button" type="button">Edit latest</button>
+            <button id="p1-evaluate" class="ghost-button" type="button">Run evaluation</button>
+            <button id="p1-release" class="ghost-button" type="button">Release gates</button>
+            <button id="copy-prompt" class="ghost-button" type="button">Copy prompt</button>
+            <details class="detail-more"><summary class="ghost-button">More ···</summary><button id="copy-command" class="ghost-button" type="button">Copy CLI command</button></details>
           </div>
         </div>
 
         <div id="modal-badges" class="badges"></div>
 
-        <div class="modal-grid">
+        <nav class="detail-nav" aria-label="Prompt details">
+          <div class="detail-tabs">
+            <button type="button" data-detail-tab="overview" aria-pressed="true">Overview</button>
+            <button type="button" data-detail-tab="history" aria-pressed="false">Versions <span id="detail-version-count"></span></button>
+            <button type="button" data-detail-tab="evaluations" aria-pressed="false">Evaluations <span id="detail-eval-count"></span></button>
+            <button type="button" data-detail-tab="compare" aria-pressed="false">Compare</button>
+          </div>
+          <div class="detail-version-picker"><select id="detail-version" aria-label="Viewing version"></select></div>
+        </nav>
+        <p id="detail-status" role="status" aria-live="polite" hidden></p>
+        <div class="modal-grid" data-detail-view="overview">
           <section class="code-card">
             <div class="code-card-head">
               <div>
@@ -98,31 +214,31 @@
             <pre id="prompt-content" class="prompt-content"></pre>
           </section>
 
-          <section class="panel timeline-panel">
+        </div>
+        <section class="panel timeline-panel is-hidden" data-detail-view="history">
             <div class="panel-head">
               <div>
-                <h2>Versions</h2>
+                <h3>Version history</h3>
                 <p id="timeline-subtitle">Newest first</p>
               </div>
             </div>
             <div id="timeline" class="timeline"></div>
-          </section>
-        </div>
+        </section>
 
-        <section class="panel evaluation-panel">
+        <section class="panel evaluation-panel is-hidden" data-detail-view="evaluations">
           <div class="panel-head">
             <div>
-              <h2>Evaluation runs</h2>
+              <h3>Evaluation runs</h3>
               <p id="evaluation-subtitle">External benchmark results for this version</p>
             </div>
           </div>
           <div id="evaluation-history" class="evaluation-history"></div>
         </section>
 
-        <section class="panel compare-panel">
+        <section class="panel compare-panel is-hidden" data-detail-view="compare">
           <div class="panel-head">
             <div>
-              <h2>Compare</h2>
+              <h3>Compare versions</h3>
               <p>Side-by-side version comparison</p>
             </div>
             <div class="compare-controls">
@@ -130,6 +246,7 @@
               <select id="compare-right"></select>
             </div>
           </div>
+          <p id="compare-status" role="status" aria-live="polite" hidden></p>
           <div class="compare-grid">
             <div class="compare-side">
               <div class="compare-side-head">
@@ -151,7 +268,23 @@
       </div>
     </div>
 
+    <aside id="ev-task" class="ev-task" hidden aria-label="Evaluation activity">
+      <div class="ev-task-head"><span id="ev-task-indicator" class="ev-task-indicator" aria-hidden="true"></span><strong id="ev-task-title" role="status" aria-live="polite"></strong><button id="ev-task-dismiss" type="button" class="ghost-button" aria-label="Dismiss evaluation notification" hidden>×</button></div>
+      <p id="ev-task-context"></p><p id="ev-task-message"></p><button id="ev-task-view" type="button" class="ghost-button" hidden>View results</button>
+    </aside>
+    <dialog id="ev-model-dialog" aria-labelledby="ev-model-title">
+      <div class="model-picker-head"><div><div class="eyebrow">MODEL CATALOG</div><h2 id="ev-model-title">Choose a model</h2><p id="ev-model-note" class="muted"></p></div><button id="ev-model-close" class="ghost-button" type="button" aria-label="Close model catalog">×</button></div>
+      <div class="model-picker-toolbar"><input id="ev-model-search" type="search" placeholder="Search name or model ID…" aria-label="Search models" autocomplete="off"><button id="ev-model-refresh" type="button" class="ghost-button">Refresh</button></div>
+      <div id="ev-model-filters" class="model-picker-filters" role="group" aria-label="Model categories"></div>
+      <div id="ev-model-count" class="muted" role="status" aria-live="polite"></div>
+      <div id="ev-model-results" class="model-picker-results"></div>
+      <div class="model-picker-footer"><span id="ev-model-page" class="muted"></span><div><button id="ev-model-prev" type="button" class="ghost-button">Previous</button><button id="ev-model-next" type="button" class="ghost-button">Next</button></div></div>
+      <p class="muted model-picker-disclaimer" id="ev-model-disclaimer"></p>
+    </dialog>
+    <dialog id="ev-run-dialog" aria-labelledby="ev-run-title"><div class="ev-detail-head"><div><div class="eyebrow">Evaluation</div><h2 id="ev-run-title"></h2></div><button id="ev-run-close" type="button" class="ghost-button" aria-label="Close run details">×</button></div><div id="ev-run-body"></div></dialog>
     <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
     <script src="/app.js"></script>
+    <script src="/workspace.js"></script>
+    <script src="/p1.js"></script>
   </body>
 </html>

@@ -1,0 +1,8 @@
+include LICENSE README.md CHANGELOG.md
+recursive-include src/promptledger/dashboard/static *
+recursive-include docs *.md
+prune .promptledger
+prune .promptledger_demo
+prune .venv
+prune .pytest_cache
+global-exclude *.py[cod] *.db *.db-* *.sqlite *.sqlite-* *.sqlite3 *.sqlite3-* *.pem *.key .env .env.*

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "promptledger-mlflow"
+version = "0.1.0"
+description = "Optional mlflow provider for PromptLedger"
+requires-python = ">=3.10"
+dependencies = ["promptledger>=0.8,<0.9", "mlflow-skinny>=3.15,<4"]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "PromptLedger Contributors" }]
+
+[project.urls]
+Repository = "https://github.com/Ertugrulmutlu/promptledger"
+Documentation = "https://github.com/Ertugrulmutlu/promptledger/blob/main/docs/plugin-sdk.md"
+Issues = "https://github.com/Ertugrulmutlu/promptledger/issues"
+
+[project.entry-points."promptledger.plugins"]
+mlflow = "ledger_mlflow:MLflowPlugin"
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -12,7 +12,7 @@ def _api():
     return HfApi()
 
 class HuggingFacePlugin(TypedIntegration, ArtifactPublisher, HealthcheckProvider):
-    manifest = PluginManifest('huggingface','0.1.0',('publish','healthcheck'))
+    manifest = PluginManifest('huggingface','0.1.1',('publish','healthcheck'))
     def healthcheck(self, options):
         _api()
         return {'status':'configured','note':'Client available; credentials and server not tested'}

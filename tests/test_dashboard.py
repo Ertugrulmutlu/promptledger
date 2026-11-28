@@ -264,3 +264,111 @@ def test_dashboard_evaluation_http_endpoints_and_validation(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_dashboard_static_asset_allowlist(tmp_path):
+    from http.client import HTTPConnection
+
+    ledger = _seed_dashboard_ledger(tmp_path)
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), create_handler(ledger)
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def request(path):
+        connection = HTTPConnection(
+            "127.0.0.1", server.server_port, timeout=5
+        )
+        try:
+            connection.request("GET", path)
+            response = connection.getresponse()
+            return (
+                response.status,
+                dict(response.getheaders()),
+                response.read(),
+            )
+        finally:
+            connection.close()
+
+    try:
+        allowed = {
+            "/": "text/html; charset=utf-8",
+            "/index.html": "text/html; charset=utf-8",
+            "/app.js": "text/javascript; charset=utf-8",
+            "/p1.js": "text/javascript; charset=utf-8",
+            "/workspace.js": "text/javascript; charset=utf-8",
+            "/styles.css": "text/css; charset=utf-8",
+            "/app.js?v=1": "text/javascript; charset=utf-8",
+        }
+
+        for path, content_type in allowed.items():
+            status, headers, body = request(path)
+            assert status == 200, path
+            assert headers["Content-Type"] == content_type
+            assert headers["X-Content-Type-Options"] == "nosniff"
+            assert int(headers["Content-Length"]) == len(body)
+            assert body
+
+        rejected = [
+            "/missing.js",
+            "/server.py",
+            "/../server.py",
+            "/%2e%2e/server.py",
+            "/%252e%252e/server.py",
+            "/..%5cserver.py",
+            "/app.js%0d%0aX-Test%3Avalue",
+            "/.env",
+        ]
+
+        for path in rejected:
+            status, headers, body = request(path)
+            assert status == 404, path
+            assert headers["Content-Type"] == (
+                "application/json; charset=utf-8"
+            )
+            assert "X-Test" not in headers
+            assert json.loads(body)["error"] == "Not found."
+
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_dashboard_static_symlink_escape(tmp_path, monkeypatch):
+    from promptledger.dashboard import server as dashboard_server
+
+    static_dir = tmp_path / "static"
+    static_dir.mkdir()
+
+    outside = tmp_path / "private.txt"
+    outside.write_text("private content", encoding="utf-8")
+
+    try:
+        (static_dir / "app.js").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation unavailable")
+
+    monkeypatch.setattr(dashboard_server, "STATIC_DIR", static_dir)
+
+    ledger = _seed_dashboard_ledger(tmp_path)
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), create_handler(ledger)
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/app.js"
+
+        with pytest.raises(HTTPError) as error:
+            urlopen(url, timeout=5)
+
+        assert error.value.code == 404
+        assert b"private content" not in error.value.read()
+
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

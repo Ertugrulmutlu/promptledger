@@ -53,7 +53,7 @@ jobs:
       - name: Clean core-only wheel smoke test
         run: |
           python -m venv .release-core
-          .release-core/bin/python -m pip install --no-index --find-links dist promptledger==0.8.0
+          .release-core/bin/python -m pip install --no-index --find-links dist promptledger==0.8.1
           .release-core/bin/python -m pip check
           .release-core/bin/python scripts/smoke_release.py core
       - name: Clean full provider install and conformance

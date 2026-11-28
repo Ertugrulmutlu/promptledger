@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "promptledger-huggingface"
-version = "0.1.0"
+version = "0.1.1"
 description = "Optional huggingface provider for PromptLedger"
 requires-python = ">=3.10"
 dependencies = ["promptledger>=0.8,<0.9", "huggingface_hub>=0.30,<3"]

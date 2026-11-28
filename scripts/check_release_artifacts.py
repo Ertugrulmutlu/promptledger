@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from email.parser import BytesParser
 
-EXPECTED = {"promptledger": "0.8.0", **{f"promptledger-{p}": "0.1.0" for p in ("ollama", "promptfoo", "mlflow", "huggingface", "openai-compatible")}}
+EXPECTED = {"promptledger": "0.8.1", **{f"promptledger-{p}": ("0.1.1" if p == "huggingface" else "0.1.0") for p in ("ollama", "promptfoo", "mlflow", "huggingface", "openai-compatible")}}
 STATIC = {"index.html", "styles.css", "app.js", "workspace.js", "p1.js"}
 
 def check_names(names):

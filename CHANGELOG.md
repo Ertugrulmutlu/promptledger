@@ -4,6 +4,20 @@ All notable changes to PromptLedger are documented in this file.
 
 This project follows Keep a Changelog and Semantic Versioning.
 
+## [0.8.1] - 2026-11-28
+
+### Security
+- Restrict dashboard static assets to an explicit allowlist.
+- Use fixed HTTP Content-Type values.
+- Preserve resolved-path containment and add security regression tests.
+
+### Changed
+- Update GitHub Actions while preserving SHA pinning.
+- Eliminate duplicate CI workflow runs.
+- Hugging Face provider 0.1.1 permits huggingface-hub 2.x.
+  Installation, authentication and API access tested with 2.5.0;
+  live publication was blocked by read-only token permissions.
+
 ## [0.8.0] - 2026-11-28
 
 ### Added

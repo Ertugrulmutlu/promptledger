@@ -8,7 +8,6 @@ import time
 from threading import Lock, RLock
 from dataclasses import asdict
 from promptledger.sdk.cli import registry_for
-import mimetypes
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -338,12 +337,26 @@ def create_handler(ledger: PromptLedger | None = None):
                 self._send_json({"error": f"Unexpected dashboard error: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
         def _handle_static(self, path: str) -> None:
-            relative = "index.html" if path in {"/", ""} else path.lstrip("/")
-            candidate = (STATIC_DIR / relative).resolve()
+            assets = {
+                "/": (STATIC_DIR / "index.html", "text/html; charset=utf-8"),
+                "/index.html": (STATIC_DIR / "index.html", "text/html; charset=utf-8"),
+                "/app.js": (STATIC_DIR / "app.js", "text/javascript; charset=utf-8"),
+                "/p1.js": (STATIC_DIR / "p1.js", "text/javascript; charset=utf-8"),
+                "/workspace.js": (STATIC_DIR / "workspace.js", "text/javascript; charset=utf-8"),
+                "/styles.css": (STATIC_DIR / "styles.css", "text/css; charset=utf-8"),
+            }
+
+            asset = assets.get(path)
+            if asset is None:
+                self._send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
+                return
+
+            candidate, content_type = asset
+            candidate = candidate.resolve()
             if not candidate.is_relative_to(STATIC_DIR.resolve()) or not candidate.is_file():
                 self._send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
                 return
-            content_type = mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
+
             body = candidate.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)

@@ -4,7 +4,7 @@ All notable changes to PromptLedger are documented in this file.
 
 This project follows Keep a Changelog and Semantic Versioning.
 
-## [0.8.0] - 2026-11-28 (planned release)
+## [0.8.0] - 2026-11-28
 
 ### Added
 - Typed SDK v1 with host-owned persistence, capability contracts, metadata-only discovery, explicit execution confirmation, per-workspace activation, scaffolding and structural conformance checks.

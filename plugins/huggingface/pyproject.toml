@@ -6,7 +6,7 @@ name = "promptledger-huggingface"
 version = "0.1.0"
 description = "Optional huggingface provider for PromptLedger"
 requires-python = ">=3.10"
-dependencies = ["promptledger>=0.8,<0.9", "huggingface_hub>=0.30,<2"]
+dependencies = ["promptledger>=0.8,<0.9", "huggingface_hub>=0.30,<3"]
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

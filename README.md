@@ -100,7 +100,7 @@ Prompt edits append new versions rather than rewriting history. Old evaluation s
 | [Promptfoo](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/promptfoo/README.md) | Import offline evaluation reports and attach metrics to prompt versions. | [![PyPI](https://img.shields.io/pypi/v/promptledger-promptfoo?label=promptfoo)](https://pypi.org/project/promptledger-promptfoo/) |
 | [MLflow](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/mlflow/README.md) | Import and publish text prompts through a configured MLflow Prompt Registry. | [![PyPI](https://img.shields.io/pypi/v/promptledger-mlflow?label=mlflow)](https://pypi.org/project/promptledger-mlflow/) |
 | [Hugging Face](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/huggingface/README.md) | Publish version-specific prompt artifacts to an existing private dataset. | [![PyPI](https://img.shields.io/pypi/v/promptledger-huggingface?label=huggingface)](https://pypi.org/project/promptledger-huggingface/) |
-| [OpenAI-compatible](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/openai-compatible/README.md) | Discover models and run text Chat Completions checks through supported local and remote endpoints. | [Release wheel](https://github.com/Ertugrulmutlu/promptledger/releases/download/v0.8.0/promptledger_openai_compatible-0.1.0-py3-none-any.whl) |
+| [OpenAI-compatible](https://github.com/Ertugrulmutlu/promptledger/blob/main/plugins/openai-compatible/README.md) | Discover models and run text Chat Completions checks through supported local and remote endpoints. | [![PyPI](https://img.shields.io/pypi/v/promptledger-openai-compatible?label=openai-compatible)](https://pypi.org/project/promptledger-openai-compatible/) |
 
 The OpenAI-compatible adapter includes presets for **OpenAI, DeepSeek, OpenRouter, Groq, LM Studio and vLLM**. Custom endpoints are CLI-only. Compatibility with every model or deployment is not guaranteed. Remote inference requires explicit approval and may incur costs.
 
@@ -113,10 +113,10 @@ python -m pip install promptledger-mlflow
 python -m pip install promptledger-huggingface
 ```
 
-The OpenAI-compatible plugin is available now as a GitHub Release wheel; its PyPI publication is pending.
+The OpenAI-compatible plugin is also available on PyPI.
 
 ```bash
-python -m pip install https://github.com/Ertugrulmutlu/promptledger/releases/download/v0.8.0/promptledger_openai_compatible-0.1.0-py3-none-any.whl
+python -m pip install promptledger-openai-compatible
 ```
 
 ```bash
